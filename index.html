@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5" />
+  <title>Deadlock Detection Simulator</title>
+  <!-- Font Awesome Icons (free) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+  <style>
+    /* ----- CSS (separate style block) ----- */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+    }
+    :root {
+      --bg: #f4f7fb;
+      --panel: #ffffff;
+      --text: #1e293b;
+      --border: #d1d9e6;
+      --shadow: 0 8px 20px rgba(0,0,0,0.06);
+      --node-p: #3b82f6;
+      --node-r: #f59e0b;
+      --highlight: #ef4444;
+      --edge: #475569;
+      --radius: 16px;
+      --transition: 0.25s ease;
+    }
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --panel: #1e293b;
+      --text: #e9edf4;
+      --border: #334155;
+      --shadow: 0 8px 20px rgba(0,0,0,0.5);
+      --node-p: #60a5fa;
+      --node-r: #fbbf24;
+      --highlight: #f87171;
+      --edge: #94a3b8;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+    }
+    .logo h1 { font-size: 1.4rem; font-weight: 600; letter-spacing: -0.5px; display: flex; align-items: center; gap: 8px; }
+    .logo i { color: var(--node-p); }
+    .header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .header-actions button, .header-actions select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 40px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: var(--transition);
+    }
+    .header-actions button:hover { background: var(--border); }
+    .theme-toggle { background: transparent; border: none; font-size: 1.2rem; }
+    /* main layout */
+    .app {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+    /* sidebar */
+    .sidebar {
+      width: 280px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 16px 14px;
+      overflow-y: auto;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .sidebar h3 { font-size: 0.9rem; font-weight: 600; letter-spacing: 0.3px; color: var(--text); opacity: 0.7; margin-bottom: 8px; }
+    .ctrl-group {
+      background: var(--bg);
+      border-radius: var(--radius);
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ctrl-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .ctrl-row button, .ctrl-row input, .ctrl-row select {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 30px;
+      font-size: 0.8rem;
+      flex: 1 0 auto;
+    }
+    .ctrl-row button { flex: 0 1 auto; cursor: pointer; transition: var(--transition); }
+    .ctrl-row button:hover { background: var(--border); }
+    .ctrl-row input { flex: 1; min-width: 50px; }
+    .badge { background: var(--border); padding: 2px 8px; border-radius: 30px; font-size: 0.7rem; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+      font-size: 0.8rem;
+    }
+    .log-box {
+      background: var(--bg);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+      max-height: 110px;
+      overflow-y: auto;
+      font-size: 0.75rem;
+      border: 1px solid var(--border);
+      font-family: monospace;
+      line-height: 1.5;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+    .log-box:hover {
+      border-color: var(--node-p);
+      box-shadow: 0 0 0 2px var(--node-p);
+    }
+    .log-box .log-hint {
+      display: block;
+      font-size: 0.65rem;
+      opacity: 0.6;
+      margin-top: 4px;
+      font-style: italic;
+    }
+    /* canvas wrapper */
+    .canvas-wrapper {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    #graphCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #graphCanvas:active { cursor: grabbing; }
+    /* educational modal */
+    .edu-overlay, .log-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+    }
+    .edu-card, .log-card {
+      background: var(--panel);
+      max-width: 700px;
+      width: 90%;
+      padding: 28px;
+      border-radius: 24px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+      max-height: 80vh;
+      display: flex;
+      flex-direction: column;
+      color: var(--text);
+    }
+    .edu-card h2, .log-card h2 { margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }
+    .edu-card ul { padding-left: 20px; margin: 8px 0; }
+    .edu-card li { margin: 4px 0; }
+    .close-btn { 
+      background: none; 
+      border: none; 
+      font-size: 1.8rem; 
+      cursor: pointer; 
+      color: var(--text);
+      opacity: 0.6;
+      transition: var(--transition);
+      padding: 0 8px;
+    }
+    .close-btn:hover { opacity: 1; transform: scale(1.1); }
+    .log-content {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--bg);
+      border-radius: 12px;
+      padding: 16px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.85rem;
+      line-height: 1.8;
+      border: 1px solid var(--border);
+      min-height: 200px;
+      max-height: 50vh;
+    }
+    .log-content .log-entry {
+      padding: 4px 0;
+      border-bottom: 1px solid var(--border);
+      opacity: 0.9;
+    }
+    .log-content .log-entry:last-child { border-bottom: none; }
+    .log-content .log-timestamp {
+      color: var(--text);
+      opacity: 0.5;
+      margin-right: 12px;
+      font-size: 0.75rem;
+    }
+    .log-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+    .log-actions button {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 16px;
+      border-radius: 30px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: var(--transition);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .log-actions button:hover { background: var(--border); }
+    /* responsive */
+    @media (max-width: 860px) {
+      .sidebar { width: 220px; padding: 12px; }
+    }
+    @media (max-width: 640px) {
+      .app { flex-direction: column; }
+      .sidebar { width: 100%; max-height: 40vh; border-right: none; border-bottom: 1px solid var(--border); }
+      .header { flex-direction: column; align-items: stretch; }
+      .log-card { width: 95%; padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="header">
+    <div class="logo"><i class="fas fa-project-diagram"></i><h1>Deadlock Detector</h1></div>
+    <div class="header-actions">
+      <button id="eduBtn" title="Educational content"><i class="fas fa-graduation-cap"></i> Learn</button>
+      <button id="sampleBtn" title="Load sample scenario"><i class="fas fa-database"></i> Samples</button>
+      <button class="theme-toggle" id="themeToggle"><i class="fas fa-moon"></i></button>
+    </div>
+  </header>
+
+  <div class="app">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div>
+        <h3><i class="fas fa-cogs"></i> Controls</h3>
+        <div class="ctrl-group">
+          <div class="ctrl-row">
+            <button id="addProcBtn"><i class="fas fa-plus-circle"></i> Process</button>
+            <button id="addResBtn"><i class="fas fa-plus-square"></i> Resource</button>
+            <button id="resetBtn"><i class="fas fa-trash-alt"></i> Reset</button>
+          </div>
+          <div class="ctrl-row">
+            <input type="number" id="instanceInput" value="1" min="1" max="5" style="width:50px;" />
+            <span style="font-size:0.7rem;">instances</span>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h3><i class="fas fa-arrows-alt-h"></i> Edges</h3>
+        <div class="ctrl-group">
+          <div class="ctrl-row">
+            <select id="edgeType"><option value="request">Request →</option><option value="allocation">Allocation ←</option></select>
+            <button id="addEdgeBtn"><i class="fas fa-link"></i> Add</button>
+            <button id="clearEdgesBtn"><i class="fas fa-eraser"></i> Clear</button>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h3><i class="fas fa-search"></i> Detection</h3>
+        <div class="ctrl-group">
+          <div class="ctrl-row">
+            <button id="detectBtn" style="background:var(--highlight);color:white;border:none;"><i class="fas fa-bug"></i> Detect</button>
+            <button id="stepBtn"><i class="fas fa-step-forward"></i> Step</button>
+          </div>
+          <div class="ctrl-row">
+            <button id="simStartBtn"><i class="fas fa-play"></i></button>
+            <button id="simPauseBtn"><i class="fas fa-pause"></i></button>
+            <button id="simResetBtn"><i class="fas fa-stop"></i></button>
+            <input type="range" min="1" max="10" value="5" id="speedSlider" style="flex:2;" />
+          </div>
+        </div>
+      </div>
+      <div>
+        <h3><i class="fas fa-chart-pie"></i> Statistics</h3>
+        <div class="ctrl-group stats-grid" id="statsPanel">
+          <span>Processes: <span id="statProc">0</span></span>
+          <span>Resources: <span id="statRes">0</span></span>
+          <span>Allocated: <span id="statAlloc">0</span></span>
+          <span>Pending: <span id="statPending">0</span></span>
+          <span>Deadlocks: <span id="statDeadlock">0</span></span>
+          <span>Time: <span id="statTime">0</span>ms</span>
+        </div>
+      </div>
+      <div>
+        <h3><i class="fas fa-list-ul"></i> Event Log <span style="font-size:0.7rem;opacity:0.6;">(click to expand)</span></h3>
+        <div class="log-box" id="eventLog">
+          Ready.
+          <span class="log-hint"><i class="fas fa-expand"></i> Click to view full log</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Canvas -->
+    <div class="canvas-wrapper" id="canvasWrapper">
+      <canvas id="graphCanvas"></canvas>
+    </div>
+  </div>
+
+  <!-- Educational overlay -->
+  <div class="edu-overlay" id="eduOverlay">
+    <div class="edu-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2><i class="fas fa-graduation-cap"></i> Deadlock Concepts</h2>
+        <button class="close-btn" id="closeEduBtn">&times;</button>
+      </div>
+      <p><strong>Deadlock:</strong> A set of processes blocked because each holds a resource and waits for another.</p>
+      <h4>Coffman Conditions</h4>
+      <ul><li>Mutual Exclusion</li><li>Hold and Wait</li><li>No Preemption</li><li>Circular Wait</li></ul>
+      <h4>Handling Strategies</h4>
+      <ul><li><strong>Prevention:</strong> break one Coffman condition.</li><li><strong>Avoidance:</strong> Banker's algorithm.</li><li><strong>Detection:</strong> cycle in RAG.</li><li><strong>Recovery:</strong> preempt or abort.</li></ul>
+      <p style="margin-top:12px;">Use the simulator to build RAG and detect cycles!</p>
+    </div>
+  </div>
+
+  <!-- Log Viewer Overlay -->
+  <div class="log-overlay" id="logOverlay">
+    <div class="log-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h2><i class="fas fa-list-ul"></i> Full Event Log</h2>
+        <div style="display:flex;gap:8px;">
+          <button class="close-btn" id="clearLogBtn" title="Clear all logs" style="font-size:1.2rem;">🗑️</button>
+          <button class="close-btn" id="closeLogBtn">&times;</button>
+        </div>
+      </div>
+      <div class="log-content" id="fullLogContent">
+        <div class="log-entry">No logs yet.</div>
+      </div>
+      <div class="log-actions">
+        <button id="exportLogBtn"><i class="fas fa-download"></i> Export Log</button>
+        <button id="refreshLogBtn"><i class="fas fa-sync-alt"></i> Refresh</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- hidden sample select -->
+  <select id="sampleSelect" style="display:none;">
+    <option value="none">No Deadlock</option>
+    <option value="simple">Simple Deadlock</option>
+    <option value="multi">Multiple Deadlocks</option>
+    <option value="circular">Circular Wait</option>
+    <option value="safe">Safe State</option>
+    <option value="unsafe">Unsafe State</option>
+  </select>
+
+  <script>
+    (function(){
+      "use strict";
+
+      // ---- state ----
+      const state = {
+        processes: [],
+        resources: [],
+        edges: [],
+        deadlocked: new Set(),
+        highlight: new Set(),
+        stepIndex: 0,
+        animating: false,
+        speed: 5,
+        time: 0,
+        log: [],
+        running: false,
+        drag: null,
+        pan: { x: 0, y: 0, zoom: 1 },
+        nextP: 1, nextR: 1,
+        simInterval: null,
+      };
+
+      // ---- DOM refs ----
+      const canvas = document.getElementById('graphCanvas');
+      const ctx = canvas.getContext('2d');
+      const wrapper = document.getElementById('canvasWrapper');
+      const logBox = document.getElementById('eventLog');
+      const fullLogContent = document.getElementById('fullLogContent');
+      const logOverlay = document.getElementById('logOverlay');
+
+      // ---- helper functions ----
+      function addLog(msg) {
+        const t = new Date().toLocaleTimeString();
+        state.log.unshift(`[${t}] ${msg}`);
+        if (state.log.length > 200) state.log.pop();
+        updateLogDisplay();
+      }
+
+      function updateLogDisplay() {
+        // Update sidebar log
+        const displayLog = state.log.slice(0, 5);
+        logBox.innerHTML = displayLog.join('<br>') + 
+          (state.log.length > 5 ? `<br><span style="opacity:0.5;font-size:0.7rem;">... and ${state.log.length - 5} more</span>` : '') +
+          `<span class="log-hint"><i class="fas fa-expand"></i> Click to view full log</span>`;
+        
+        // Update full log viewer if open
+        if (logOverlay.style.display === 'flex') {
+          renderFullLog();
+        }
+      }
+
+      function renderFullLog() {
+        if (state.log.length === 0) {
+          fullLogContent.innerHTML = '<div class="log-entry">No logs yet.</div>';
+          return;
+        }
+        fullLogContent.innerHTML = state.log.map(entry => 
+          `<div class="log-entry">${entry}</div>`
+        ).join('');
+        fullLogContent.scrollTop = 0;
+      }
+
+      function updateStats() {
+        const alloc = state.edges.filter(e => e.type === 'allocation').length;
+        const pending = state.edges.filter(e => e.type === 'request').length;
+        document.getElementById('statProc').textContent = state.processes.length;
+        document.getElementById('statRes').textContent = state.resources.length;
+        document.getElementById('statAlloc').textContent = alloc;
+        document.getElementById('statPending').textContent = pending;
+        document.getElementById('statDeadlock').textContent = state.deadlocked.size > 0 ? state.deadlocked.size : 0;
+        document.getElementById('statTime').textContent = state.time;
+      }
+
+      // ---- layout ----
+      function layoutNodes() {
+        const w = canvas.width, h = canvas.height;
+        const total = state.processes.length + state.resources.length;
+        if (total === 0) return;
+        const angleStep = (2 * Math.PI) / total;
+        const radius = Math.min(w, h) * 0.35;
+        const cx = w/2, cy = h/2;
+        let i = 0;
+        state.processes.forEach(p => {
+          const ang = angleStep * i++;
+          p.x = cx + radius * Math.cos(ang);
+          p.y = cy + radius * Math.sin(ang);
+        });
+        state.resources.forEach(r => {
+          const ang = angleStep * i++;
+          r.x = cx + radius * Math.cos(ang);
+          r.y = cy + radius * Math.sin(ang);
+        });
+      }
+
+      // ---- drawing ----
+      function draw() {
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.save();
+        const z = state.pan.zoom;
+        ctx.translate(state.pan.x, state.pan.y);
+        ctx.scale(z, z);
+
+        // draw edges
+        state.edges.forEach(edge => {
+          const from = findNode(edge.from);
+          const to = findNode(edge.to);
+          if (!from || !to) return;
+          const isHL = state.highlight.has(edge.from+edge.to) || state.highlight.has(edge.to+edge.from);
+          ctx.beginPath();
+          ctx.moveTo(from.x, from.y);
+          ctx.lineTo(to.x, to.y);
+          ctx.strokeStyle = isHL ? '#ef4444' : (edge.type === 'request' ? '#3b82f6' : '#f59e0b');
+          ctx.lineWidth = isHL ? 3 : 2;
+          ctx.setLineDash(edge.type === 'request' ? [6,4] : []);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // arrow
+          const ang = Math.atan2(to.y - from.y, to.x - from.x);
+          const head = 8;
+          const arrowX = to.x - 10 * Math.cos(ang);
+          const arrowY = to.y - 10 * Math.sin(ang);
+          ctx.beginPath();
+          ctx.moveTo(arrowX, arrowY);
+          ctx.lineTo(arrowX - head * Math.cos(ang - 0.5), arrowY - head * Math.sin(ang - 0.5));
+          ctx.moveTo(arrowX, arrowY);
+          ctx.lineTo(arrowX - head * Math.cos(ang + 0.5), arrowY - head * Math.sin(ang + 0.5));
+          ctx.strokeStyle = isHL ? '#ef4444' : (edge.type === 'request' ? '#3b82f6' : '#f59e0b');
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        });
+
+        // draw resources (square)
+        state.resources.forEach(r => {
+          const isDead = state.deadlocked.has(r.id);
+          ctx.shadowColor = isDead ? '#ef4444' : 'transparent';
+          ctx.shadowBlur = isDead ? 20 : 0;
+          ctx.fillStyle = isDead ? '#fca5a5' : '#fde68a';
+          ctx.strokeStyle = isDead ? '#ef4444' : '#b45309';
+          ctx.lineWidth = 2;
+          const s = 30;
+          ctx.fillRect(r.x - s/2, r.y - s/2, s, s);
+          ctx.strokeRect(r.x - s/2, r.y - s/2, s, s);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#1e293b';
+          ctx.font = '12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(r.label, r.x, r.y-6);
+          ctx.fillText(`(${r.instances})`, r.x, r.y+12);
+        });
+
+        // draw processes (circle)
+        state.processes.forEach(p => {
+          const isDead = state.deadlocked.has(p.id);
+          ctx.shadowColor = isDead ? '#ef4444' : 'transparent';
+          ctx.shadowBlur = isDead ? 20 : 0;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 22, 0, 2*Math.PI);
+          ctx.fillStyle = isDead ? '#fca5a5' : '#bfdbfe';
+          ctx.fill();
+          ctx.strokeStyle = isDead ? '#ef4444' : '#2563eb';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#1e293b';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(p.label, p.x, p.y);
+        });
+        ctx.restore();
+        updateStats();
+      }
+
+      function findNode(id) {
+        return state.processes.find(p => p.id === id) || state.resources.find(r => r.id === id);
+      }
+
+      // ---- cycle detection ----
+      function detectDeadlock() {
+        const graph = new Map();
+        state.processes.forEach(p => graph.set(p.id, []));
+        state.resources.forEach(r => graph.set(r.id, []));
+        state.edges.forEach(e => {
+          if (graph.has(e.from)) graph.get(e.from).push(e.to);
+        });
+        const visited = new Set(), recStack = new Set();
+        let cycles = [];
+
+        function dfs(node, path) {
+          if (!graph.has(node)) return false;
+          if (recStack.has(node)) {
+            const idx = path.indexOf(node);
+            cycles.push(path.slice(idx));
+            return true;
+          }
+          if (visited.has(node)) return false;
+          visited.add(node);
+          recStack.add(node);
+          path.push(node);
+          for (const nb of graph.get(node)) {
+            if (dfs(nb, path)) return true;
+          }
+          recStack.delete(node);
+          path.pop();
+          return false;
+        }
+
+        for (const node of graph.keys()) {
+          if (!visited.has(node)) {
+            dfs(node, []);
+          }
+        }
+        state.deadlocked.clear();
+        state.highlight.clear();
+        if (cycles.length > 0) {
+          cycles.forEach(cyc => {
+            cyc.forEach(id => state.deadlocked.add(id));
+            for (let i=0; i<cyc.length; i++) {
+              const a = cyc[i], b = cyc[(i+1)%cyc.length];
+              state.highlight.add(a+b);
+            }
+          });
+          addLog(`⚠️ Deadlock detected (${cycles.length} cycle(s))`);
+        } else {
+          addLog('✅ No deadlock detected.');
+        }
+        draw();
+        return cycles.length > 0;
+      }
+
+      // ---- sample scenarios ----
+      function loadSample(name) {
+        resetAll();
+        if (name === 'simple') {
+          addProcess('P1'); addProcess('P2');
+          addResource('R1',1); addResource('R2',1);
+          state.edges.push({from:'P1',to:'R1',type:'allocation'});
+          state.edges.push({from:'P2',to:'R2',type:'allocation'});
+          state.edges.push({from:'P1',to:'R2',type:'request'});
+          state.edges.push({from:'P2',to:'R1',type:'request'});
+        } else if (name === 'circular') {
+          addProcess('P1'); addProcess('P2'); addProcess('P3');
+          addResource('R1',1); addResource('R2',1); addResource('R3',1);
+          state.edges.push({from:'P1',to:'R1',type:'allocation'},{from:'P2',to:'R2',type:'allocation'},{from:'P3',to:'R3',type:'allocation'});
+          state.edges.push({from:'P1',to:'R2',type:'request'},{from:'P2',to:'R3',type:'request'},{from:'P3',to:'R1',type:'request'});
+        } else if (name === 'multi') {
+          addProcess('P1'); addProcess('P2'); addProcess('P3'); addProcess('P4');
+          addResource('R1',2); addResource('R2',1); addResource('R3',1);
+          state.edges.push({from:'P1',to:'R1',type:'allocation'},{from:'P2',to:'R2',type:'allocation'});
+          state.edges.push({from:'P3',to:'R3',type:'allocation'},{from:'P4',to:'R1',type:'allocation'});
+          state.edges.push({from:'P1',to:'R2',type:'request'},{from:'P2',to:'R3',type:'request'});
+          state.edges.push({from:'P3',to:'R1',type:'request'},{from:'P4',to:'R2',type:'request'});
+        } else if (name === 'safe') {
+          addProcess('P1'); addProcess('P2');
+          addResource('R1',2); addResource('R2',1);
+          state.edges.push({from:'P1',to:'R1',type:'allocation'},{from:'P2',to:'R2',type:'allocation'});
+          state.edges.push({from:'P1',to:'R2',type:'request'});
+        } else if (name === 'unsafe') {
+          addProcess('P1'); addProcess('P2'); addProcess('P3');
+          addResource('R1',1); addResource('R2',1); addResource('R3',1);
+          state.edges.push({from:'P1',to:'R1',type:'allocation'},{from:'P2',to:'R2',type:'allocation'});
+          state.edges.push({from:'P3',to:'R3',type:'allocation'});
+          state.edges.push({from:'P1',to:'R2',type:'request'},{from:'P2',to:'R3',type:'request'},{from:'P3',to:'R1',type:'request'});
+        } else {
+          addProcess('P1'); addProcess('P2');
+          addResource('R1',1); addResource('R2',1);
+          state.edges.push({from:'P1',to:'R1',type:'allocation'});
+          state.edges.push({from:'P2',to:'R2',type:'allocation'});
+        }
+        layoutNodes();
+        draw();
+        addLog(`📂 Loaded: ${name}`);
+      }
+
+      // ---- process/resource factories ----
+      function addProcess(label) {
+        const id = label || `P${state.nextP++}`;
+        if (state.processes.find(p => p.id === id)) return;
+        state.processes.push({ id, label: id, x: 100+Math.random()*200, y: 100+Math.random()*200 });
+        layoutNodes();
+        draw();
+        addLog(`➕ Process ${id} added`);
+      }
+      function addResource(label, instances) {
+        const id = label || `R${state.nextR++}`;
+        if (state.resources.find(r => r.id === id)) return;
+        const inst = instances || parseInt(document.getElementById('instanceInput').value) || 1;
+        state.resources.push({ id, label: id, x: 300+Math.random()*200, y: 100+Math.random()*200, instances: inst, allocated: [] });
+        layoutNodes();
+        draw();
+        addLog(`➕ Resource ${id} (${inst} instances)`);
+      }
+      function resetAll() {
+        state.processes = [];
+        state.resources = [];
+        state.edges = [];
+        state.deadlocked.clear();
+        state.highlight.clear();
+        state.nextP = 1; state.nextR = 1;
+        state.log = [];
+        updateLogDisplay();
+        layoutNodes();
+        draw();
+        addLog('🔄 Reset');
+      }
+
+      // ---- edge creation ----
+      function addEdge(from, to, type) {
+        if (!findNode(from) || !findNode(to)) return;
+        if (from === to) return;
+        state.edges.push({ from, to, type });
+        draw();
+        addLog(`${type} edge ${from} → ${to}`);
+      }
+
+      // ---- canvas interaction ----
+      let isDragging = false, dragTarget = null, dragOffX = 0, dragOffY = 0;
+      let panStart = null;
+
+      function getMousePos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+        const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+        return { x, y };
+      }
+
+      canvas.addEventListener('mousedown', (e) => {
+        const pos = getMousePos(e);
+        for (const p of state.processes) {
+          const dx = pos.x - p.x, dy = pos.y - p.y;
+          if (dx*dx + dy*dy < 30*30) {
+            isDragging = true;
+            dragTarget = p;
+            dragOffX = pos.x - p.x;
+            dragOffY = pos.y - p.y;
+            return;
+          }
+        }
+        for (const r of state.resources) {
+          const dx = pos.x - r.x, dy = pos.y - r.y;
+          if (dx*dx + dy*dy < 30*30) {
+            isDragging = true;
+            dragTarget = r;
+            dragOffX = pos.x - r.x;
+            dragOffY = pos.y - r.y;
+            return;
+          }
+        }
+        panStart = { x: pos.x - state.pan.x, y: pos.y - state.pan.y };
+        isDragging = true;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const pos = getMousePos(e);
+        if (dragTarget) {
+          dragTarget.x = pos.x - dragOffX;
+          dragTarget.y = pos.y - dragOffY;
+          draw();
+        } else if (panStart) {
+          state.pan.x = pos.x - panStart.x;
+          state.pan.y = pos.y - panStart.y;
+          draw();
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        isDragging = false;
+        dragTarget = null;
+        panStart = null;
+      });
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -0.05 : 0.05;
+        state.pan.zoom = Math.min(2, Math.max(0.5, state.pan.zoom + delta));
+        draw();
+      }, { passive: false });
+
+      // ---- resize ----
+      function resizeCanvas() {
+        const rect = wrapper.getBoundingClientRect();
+        canvas.width = rect.width * window.devicePixelRatio;
+        canvas.height = rect.height * window.devicePixelRatio;
+        canvas.style.width = rect.width + 'px';
+        canvas.style.height = rect.height + 'px';
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        layoutNodes();
+        draw();
+      }
+      window.addEventListener('resize', resizeCanvas);
+
+      // ---- UI binding ----
+      document.getElementById('addProcBtn').addEventListener('click', ()=>{
+        addProcess(`P${state.nextP}`);
+      });
+      document.getElementById('addResBtn').addEventListener('click', ()=>{
+        addResource(`R${state.nextR}`);
+      });
+      document.getElementById('resetBtn').addEventListener('click', resetAll);
+      document.getElementById('addEdgeBtn').addEventListener('click', ()=>{
+        const sel = document.getElementById('edgeType');
+        const type = sel.value;
+        if (state.processes.length && state.resources.length) {
+          const p = state.processes[0].id;
+          const r = state.resources[0].id;
+          addEdge(type === 'request' ? p : r, type === 'request' ? r : p, type);
+        } else {
+          addLog('⚠️ Need at least one process and resource.');
+        }
+      });
+      document.getElementById('clearEdgesBtn').addEventListener('click', ()=>{
+        state.edges = [];
+        state.deadlocked.clear();
+        state.highlight.clear();
+        draw();
+        addLog('🧹 Edges cleared');
+      });
+      document.getElementById('detectBtn').addEventListener('click', ()=>{
+        detectDeadlock();
+      });
+      document.getElementById('stepBtn').addEventListener('click', ()=>{
+        detectDeadlock();
+      });
+      document.getElementById('speedSlider').addEventListener('input', (e)=>{
+        state.speed = parseInt(e.target.value);
+      });
+      
+      // Theme
+      document.getElementById('themeToggle').addEventListener('click', ()=>{
+        const html = document.documentElement;
+        const current = html.getAttribute('data-theme');
+        html.setAttribute('data-theme', current === 'dark' ? 'light' : 'dark');
+      });
+
+      // Educational overlay
+      document.getElementById('eduBtn').addEventListener('click', ()=>{
+        document.getElementById('eduOverlay').style.display = 'flex';
+      });
+      document.getElementById('closeEduBtn').addEventListener('click', ()=>{
+        document.getElementById('eduOverlay').style.display = 'none';
+      });
+      document.getElementById('eduOverlay').addEventListener('click', (e)=>{
+        if (e.target === e.currentTarget) document.getElementById('eduOverlay').style.display = 'none';
+      });
+
+      // Log Viewer
+      logBox.addEventListener('click', ()=>{
+        logOverlay.style.display = 'flex';
+        renderFullLog();
+      });
+
+      document.getElementById('closeLogBtn').addEventListener('click', ()=>{
+        logOverlay.style.display = 'none';
+      });
+
+      document.getElementById('logOverlay').addEventListener('click', (e)=>{
+        if (e.target === e.currentTarget) logOverlay.style.display = 'none';
+      });
+
+      document.getElementById('clearLogBtn').addEventListener('click', ()=>{
+        state.log = [];
+        updateLogDisplay();
+        renderFullLog();
+        addLog('🗑️ Log cleared');
+      });
+
+      document.getElementById('refreshLogBtn').addEventListener('click', ()=>{
+        renderFullLog();
+      });
+
+      document.getElementById('exportLogBtn').addEventListener('click', ()=>{
+        if (state.log.length === 0) {
+          alert('No logs to export.');
+          return;
+        }
+        const content = state.log.join('\n');
+        const blob = new Blob([content], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `deadlock-log-${new Date().toISOString().slice(0,10)}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+        addLog('📤 Log exported');
+      });
+
+      // Samples
+      document.getElementById('sampleBtn').addEventListener('click', ()=>{
+        const sel = document.getElementById('sampleSelect');
+        const samples = ['none','simple','circular','multi','safe','unsafe'];
+        const current = samples[Math.floor(Math.random() * samples.length)];
+        loadSample(current);
+      });
+      document.getElementById('sampleSelect').addEventListener('change', function(){
+        loadSample(this.value);
+      });
+
+      // Simulation controls
+      document.getElementById('simStartBtn').addEventListener('click', ()=>{
+        if (state.simInterval) clearInterval(state.simInterval);
+        state.simInterval = setInterval(()=>{
+          detectDeadlock();
+        }, Math.max(300, 1500 - state.speed * 120));
+        addLog('▶️ Auto-detection started');
+      });
+      document.getElementById('simPauseBtn').addEventListener('click', ()=>{
+        if (state.simInterval) {
+          clearInterval(state.simInterval);
+          state.simInterval = null;
+          addLog('⏸️ Auto-detection paused');
+        }
+      });
+      document.getElementById('simResetBtn').addEventListener('click', ()=>{
+        if (state.simInterval) {
+          clearInterval(state.simInterval);
+          state.simInterval = null;
+        }
+        resetAll();
+        addLog('⏹️ Auto-detection stopped');
+      });
+
+      // init
+      resizeCanvas();
+      loadSample('none');
+    })();
+  </script>
+</body>
+</html>
